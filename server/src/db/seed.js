@@ -220,9 +220,97 @@ export async function seedDatabase(db, options = {}) {
  * Ensures schema exists and automatically seeds initial catalog/demo data
  * if the users table is empty (ideal for Turso cold starts & local startup).
  */
+
+export const EXTRA_SCENARIOS = [
+  {
+    code: 'SCN-MERN-CORS-02',
+    title: 'CORS Origin Mismatch Failure',
+    description: 'Your React Vite app runs on port 5173, but API login and fetch requests fail with CORS policy blocking.',
+    severity: 'HIGH',
+    difficulty: 'Medium',
+    timeLimitSeconds: 45 * 60,
+    targetFilePath: 'server/.env',
+    initialEnvContent: [
+      'NODE_ENV=development',
+      'PORT=5000',
+      'MONGO_URI=mongodb://127.0.0.1:27017/mern_app?authSource=admin',
+      'CORS_ORIGIN=http://localhost:3000',
+      'JWT_SECRET=demo_secret'
+    ].join('\n'),
+    initialLogs: [
+      { index: 0, level: 'error', text: "✖ CorsError: Blocked request from origin 'http://localhost:5173' (allowed: 'http://localhost:3000')" },
+      { index: 1, level: 'error', text: '✖ ExpressMiddlewareError: Access-Control-Allow-Origin mismatch on POST /api/auth/login' },
+      { index: 2, level: 'info', text: '[server] API started on port 5000' },
+      { index: 3, level: 'info', text: '[worker] sandbox running · network isolated' }
+    ],
+    aiHint: 'Compare the frontend Vite dev server origin (http://localhost:5173) against the configured CORS_ORIGIN variable.'
+  },
+  {
+    code: 'SCN-MERN-AUTH-03',
+    title: 'JWT Signing Secret Misconfiguration',
+    description: 'Users log in successfully, but every subsequent dashboard API request immediately fails with 401 Unauthorized.',
+    severity: 'HIGH',
+    difficulty: 'Hard',
+    timeLimitSeconds: 45 * 60,
+    targetFilePath: 'server/.env',
+    initialEnvContent: [
+      'NODE_ENV=production',
+      'PORT=5000',
+      'MONGO_URI=mongodb://127.0.0.1:27017/mern_app?authSource=admin',
+      'JWT_SECRET=changeme',
+      'JWT_EXPIRES_IN=0s'
+    ].join('\n'),
+    initialLogs: [
+      { index: 0, level: 'error', text: '✖ JsonWebTokenError: Weak placeholder JWT_SECRET rejected in production mode' },
+      { index: 1, level: 'error', text: '✖ TokenExpiredError: jwt expired immediately (JWT_EXPIRES_IN=0s)' },
+      { index: 2, level: 'info', text: '[server] API started on port 5000' },
+      { index: 3, level: 'info', text: '[worker] sandbox running · network isolated' }
+    ],
+    aiHint: 'Inspect JWT_SECRET strength (minimum 16 characters, non-placeholder) and check JWT_EXPIRES_IN token lifetime.'
+  }
+];
+
+async function upsertExtraScenarios(db) {
+  const pathway = await db.get('SELECT id FROM pathways LIMIT 1');
+  if (!pathway) return;
+  for (const sc of EXTRA_SCENARIOS) {
+    await db.run(
+      `INSERT INTO scenarios (
+        code, pathway_id, title, description, severity, difficulty,
+        time_limit_seconds, target_file_path, initial_env_content,
+        initial_logs_json, ai_hint, is_allowlisted
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ON CONFLICT(code) DO UPDATE SET
+        title = excluded.title,
+        description = excluded.description,
+        severity = excluded.severity,
+        difficulty = excluded.difficulty,
+        initial_env_content = excluded.initial_env_content,
+        initial_logs_json = excluded.initial_logs_json,
+        ai_hint = excluded.ai_hint,
+        is_allowlisted = 1`,
+      [
+        sc.code,
+        pathway.id,
+        sc.title,
+        sc.description,
+        sc.severity,
+        sc.difficulty,
+        sc.timeLimitSeconds,
+        sc.targetFilePath,
+        sc.initialEnvContent,
+        JSON.stringify(sc.initialLogs),
+        sc.aiHint
+      ]
+    );
+  }
+}
+
 export async function ensureDatabaseReady(db, options = {}) {
   await initSchema(db);
+  await upsertExtraScenarios(db);
   const countRow = await db.get('SELECT COUNT(*) AS cnt FROM users');
+  if (Number(countRow?.cnt || 0) > 0) { await upsertExtraScenarios(db); }
   if (!countRow || Number(countRow.cnt) === 0) {
     await seedDatabase(db, options);
   }

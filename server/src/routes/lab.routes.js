@@ -79,9 +79,17 @@ export function createLabRouter({ db, jwtSecret }) {
         zipChecksum = validation.checksumSha256;
       }
 
-      const scenario = await db.get(
-        "SELECT * FROM scenarios WHERE code = 'SCN-MERN-DB-01' AND is_allowlisted = 1"
+      const allScenarios = await db.all(
+        "SELECT * FROM scenarios WHERE is_allowlisted = 1 ORDER BY id ASC"
       );
+      const userPrevCountRow = await db.get(
+        "SELECT COUNT(*) AS cnt FROM assessment_sessions WHERE user_id = ?",
+        [req.user.id]
+      );
+      const requestedCode = String(req.body?.scenarioCode || '').trim();
+      const scenario =
+        allScenarios.find((s) => s.code === requestedCode) ||
+        allScenarios[Number(userPrevCountRow?.cnt || 0) % Math.max(1, allScenarios.length)];
       if (!scenario) {
         return res.status(500).json({ error: 'Allowlisted scenario SCN-MERN-DB-01 is not configured.' });
       }
@@ -323,7 +331,8 @@ export function createLabRouter({ db, jwtSecret }) {
       try {
         inspection = inspectAndVerifyEnv({
           baselineEnv: scenario.initial_env_content,
-          submittedEnv: envContent
+          submittedEnv: envContent,
+          scenarioCode: scenario.code
         });
       } catch (err) {
         return res.status(400).json({ error: err.message });
