@@ -27,7 +27,7 @@ export function createApp({
         // Allow requests without Origin (curl/node tests) or matching configured frontend origin
         const cleanOrigin = origin ? origin.replace(/\/+$/, "") : "";
       const allowed = String(corsOrigin || "").split(",").map(s => s.trim().replace(/\/+$/, ""));
-      if (!cleanOrigin || allowed.includes("*") || allowed.includes(cleanOrigin) || cleanOrigin.endsWith(".vercel.app")) {
+      if (!cleanOrigin || allowed.includes("*") || allowed.includes(cleanOrigin) || cleanOrigin.endsWith(".vercel.app") || cleanOrigin.endsWith(".sslcommerz.com")) {
         return callback(null, true);
       }
       return callback(new Error('CORS policy: origin not allowed'));
