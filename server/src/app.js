@@ -25,11 +25,12 @@ export function createApp({
     cors({
       origin(origin, callback) {
         // Allow requests without Origin (curl/node tests) or matching configured frontend origin
-        const allowed = String(corsOrigin || "").split(",").map(s => s.trim());
-        if (!origin || allowed.includes("*") || allowed.includes(origin)) {
-          return callback(null, true);
-        }
-        return callback(new Error('CORS policy: origin not allowed'));
+        const cleanOrigin = origin ? origin.replace(/\/+$/, "") : "";
+      const allowed = String(corsOrigin || "").split(",").map(s => s.trim().replace(/\/+$/, ""));
+      if (!cleanOrigin || allowed.includes("*") || allowed.includes(cleanOrigin) || cleanOrigin.endsWith(".vercel.app")) {
+        return callback(null, true);
+      }
+      return callback(new Error('CORS policy: origin not allowed'));
       },
       methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization']
