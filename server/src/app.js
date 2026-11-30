@@ -25,7 +25,8 @@ export function createApp({
     cors({
       origin(origin, callback) {
         // Allow requests without Origin (curl/node tests) or matching configured frontend origin
-        if (!origin || origin === corsOrigin) {
+        const allowed = String(corsOrigin || "").split(",").map(s => s.trim());
+        if (!origin || allowed.includes("*") || allowed.includes(origin)) {
           return callback(null, true);
         }
         return callback(new Error('CORS policy: origin not allowed'));
